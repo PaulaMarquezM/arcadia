@@ -566,3 +566,111 @@ body.in-menu #stage .vignette {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* ================================================================
+   One-screen layout: everything fits the viewport, the page never scrolls.
+   Long lists (patch notes, rooms, ranking) scroll inside their own panel.
+   ================================================================ */
+
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+
+#menu {
+  height: 100dvh;
+  min-height: 0;
+  max-width: 1500px;
+  overflow: hidden;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: clamp(8px, 1.8vh, 18px) clamp(14px, 2vw, 32px);
+  padding: clamp(10px, 2.6vh, 30px) clamp(16px, 3vw, 48px) clamp(8px, 1.6vh, 16px);
+}
+#menu:has(.wall) { grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr) minmax(0, 0.8fr); }
+.logo { font-size: clamp(44px, 9.5vh, 120px); }
+.tagline { font-size: clamp(13px, 1.75vh, 17px); margin-top: clamp(6px, 1.4vh, 16px); max-width: 60ch; }
+#menu .col { min-height: 0; }
+#menu .card { padding: clamp(10px, 1.8vh, 18px) clamp(12px, 1.4vw, 18px); min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+#menu .card h2 { font-size: clamp(22px, 3.2vh, 30px); margin-bottom: clamp(6px, 1vh, 12px); }
+.roster { gap: clamp(5px, 0.9vh, 10px); margin-top: clamp(6px, 1.2vh, 14px); }
+.fighter { padding: clamp(4px, 0.8vh, 10px) 4px; }
+.fighter canvas { width: clamp(30px, 5vh, 48px); height: clamp(35px, 5.8vh, 56px); }
+.fighter span { font-size: clamp(15px, 2vh, 19px); }
+.fighter-info { margin-top: clamp(6px, 1.2vh, 14px); }
+.fighter-info .big { width: clamp(56px, 9vh, 84px); height: clamp(65px, 10.5vh, 98px); padding: 4px; }
+.fighter-info h3 { font-size: clamp(20px, 2.8vh, 28px); }
+.fighter-info p { font-size: clamp(12px, 1.6vh, 15px); }
+.play-actions { gap: clamp(8px, 1.4vh, 14px); }
+.play-actions .btn.primary { font-size: clamp(24px, 3.8vh, 34px); padding: clamp(8px, 1.4vh, 16px) 18px; }
+.mode-card { padding: clamp(6px, 1vh, 10px) 10px; }
+.mode-card span { font-size: clamp(11px, 1.5vh, 13px); }
+.join .input { font-size: clamp(24px, 3.6vh, 32px); }
+.rooms { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.wall { grid-column: auto; display: flex; flex-direction: column; gap: clamp(8px, 1.8vh, 18px); min-height: 0; }
+.wall .card { flex: 1; }
+.ranking #ranking { overflow-y: auto; min-height: 0; scrollbar-width: thin; }
+.highlights { grid-template-columns: repeat(2, minmax(0, 1fr)); overflow-y: auto; min-height: 0; scrollbar-width: thin; }
+.keys { font-size: clamp(11px, 1.5vh, 14px); gap: 4px 14px; justify-content: center; }
+.keys kbd { font-size: clamp(13px, 1.7vh, 16px); }
+.version { font-size: clamp(15px, 2vh, 20px); }
+
+#game { height: 100dvh; overflow: hidden; }
+#game .side { min-height: 0; overflow: hidden; }
+#game .side.left { overflow-y: auto; scrollbar-width: none; }
+#game .side.left::-webkit-scrollbar { display: none; }
+.room-code .code { font-size: clamp(32px, 5vh, 46px); }
+.players { gap: clamp(4px, 0.8vh, 8px); padding: clamp(6px, 1vh, 10px) 12px; }
+.pcard { padding: clamp(3px, 0.6vh, 6px) 8px; }
+.pcard canvas { width: clamp(26px, 4vh, 36px); height: clamp(30px, 4.6vh, 42px); }
+.propose textarea { height: clamp(40px, 6vh, 64px); }
+.idea-chip { padding: clamp(4px, 0.7vh, 7px) 9px; }
+.self-hud { padding: clamp(4px, 0.8vh, 8px) 12px; }
+.slot { width: clamp(38px, 5.6vh, 50px); height: clamp(38px, 5.6vh, 50px); }
+.slot canvas { width: clamp(28px, 4.2vh, 38px); height: clamp(28px, 4.2vh, 38px); }
+
+.mobile-tabs { display: none; }
+
+@media (max-width: 900px) {
+  /* menu: one column, secondary panels hidden so it fits one screen */
+  #menu, #menu:has(.wall) { grid-template-columns: 1fr; grid-template-rows: auto auto minmax(0, 1fr); padding: 10px 16px; gap: 10px; }
+  .logo-wrap > .col, .tagline, .wall, .keys, .fighter-info, .modes, .demo-ticker { display: none !important; }
+  .logo { font-size: clamp(44px, 13vw, 72px); }
+  .roster { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+  .fighter span { font-size: 12px; }
+  .fighter canvas { width: 30px; height: 35px; }
+
+  /* game: canvas + HUD fill the screen; side panels become drawers */
+  #game, #game:has(.side) {
+    height: 100dvh; min-height: 0; grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  }
+  #game .center { order: 0; grid-template-rows: auto minmax(0, 1fr) auto; }
+  #game .canvas-slot { height: auto; }
+  .self-hud { grid-template-columns: 1fr auto; gap: 6px; }
+  .self-hud .extras { display: none; }
+  #game .side {
+    position: fixed; z-index: 8; top: 0; bottom: 0; width: min(86vw, 340px); padding: 12px; background: rgba(13, 7, 24, 0.97);
+    overflow-y: auto; transition: transform 200ms steps(5);
+  }
+  #game .side.left { left: 0; transform: translateX(-105%); display: flex; }
+  #game .side.right { right: 0; transform: translateX(105%); }
+  body.show-left #game .side.left, body.show-right #game .side.right { transform: none; }
+  .mobile-tabs { display: flex; gap: 6px; justify-content: center; }
+  .mobile-tabs .btn { flex: 1; }
+  body.touch-ui #game { padding-bottom: 96px; }
+}
+
+body:has(#menu .wall) .demo-ticker { display: none; }
+
+@media (max-height: 820px) {
+  .mode-btn small, .room-code > .label { display: none; }
+  .mode-btn { padding: 5px 8px; }
+  .map-btn { padding: 4px 6px; font-size: 12px; }
+  .host-panel { gap: 6px; padding: 8px 10px; }
+  .stepper .val { font-size: 20px; }
+  .host-panel .btn.small { padding: 3px 8px 5px; }
+}
+@media (max-width: 900px) {
+  .touch { padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
+  .tpad, .tact { gap: 6px; }
+  .tbtn { width: 52px; height: 52px; font-size: 15px; }
+}
+
+@media (max-height: 820px) { #modeChip { display: none; } #game .status-row { flex-wrap: nowrap; } }

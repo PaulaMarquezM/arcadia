@@ -1,0 +1,22 @@
+// Smoke test against the real Supabase project: auth, RPCs, RLS, Edge Function.
+import { createClient } from '@supabase/supabase-js';
+import fs from 'node:fs';
+const env = Object.fromEntries(fs.readFileSync('.env.local', 'utf8').trim().split('\n').map((l) => l.split(/=(.*)/s).slice(0, 2)));
+const mk = () => createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false }, realtime: { transport: globalThis.WebSocket ?? class {} } });
+const a = mk(), b = mk();
+const ok = (label, v) => console.log(v ? 'OK  ' : 'FAIL', label);
+const sa = await a.auth.signInAnonymously(); ok('anon sign-in A', !sa.error);
+const sb = await b.auth.signInAnonymously(); ok('anon sign-in B', !sb.error);
+await a.from('profiles').upsert({ id: sa.data.user.id, nickname: 'Test A', character: 'brasa' });
+const room = await a.rpc('create_room', { p_nickname: 'Test A', p_character: 'brasa', p_map: 'cueva' });
+ok(`create_room ${room.data?.[0]?.code ?? room.error?.message}`, !room.error);
+const code = room.data[0].code, roomId = room.data[0].room_id;
+const j = await b.rpc('join_room', { p_code: code, p_nickname: 'Test B', p_character: 'sapito' }); ok('join_room', !j.error);
+const open = await a.rpc('list_open_rooms'); ok(`list_open_rooms (${open.data?.length})`, !open.error);
+const fn = await b.functions.invoke('arena-ai', { body: { action: 'interpret', roomId, prompt: 'todos gigantes y el piso es lava', author: 'Test B' } });
+ok(`edge function interpret -> ${fn.data?.mod?.spec?.title ?? JSON.stringify(fn.error?.message ?? fn.data)} (${fn.data?.mod?.source})`, !!fn.data?.mod);
+const mods = await a.from('mods').select('id').eq('room_id', roomId); ok(`mods visible to members (${mods.data?.length})`, mods.data?.length === 1);
+const outsider = mk(); await outsider.auth.signInAnonymously();
+const leak = await outsider.from('mods').select('id').eq('room_id', roomId); ok('RLS hides mods from outsiders', (leak.data ?? []).length === 0);
+await a.rpc('leave_room', { p_room_id: roomId }); await b.rpc('leave_room', { p_room_id: roomId });
+process.exit(0);

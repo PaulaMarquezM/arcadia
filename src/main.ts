@@ -92,6 +92,21 @@ app.innerHTML = `
 const canvas = $<HTMLCanvasElement>('#screen');
 
 let me: Me = { id: '', name: randomName(), char: 'brasa' };
+try {
+  const saved = JSON.parse(localStorage.getItem('arcadia:me') ?? '{}');
+  if (saved.name) me.name = saved.name;
+  if (saved.char) me.char = saved.char;
+} catch {
+  /* private mode */
+}
+const identity = ensureIdentity();
+/** Waits for anonymous sign-in before anything that needs a user id. */
+async function ready() {
+  if (!me.id) {
+    const who = await identity;
+    me.id = who.id;
+  }
+}
 let demo: Demo | null = null;
 let session: Session | null = null;
 let stopRooms: () => void = () => {};
@@ -107,7 +122,9 @@ function layoutCanvas() {
   if (!slot) return;
   const r = slot.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
-  const s = Math.max(0.5, Math.floor(Math.min(r.width / W, r.height / H) * dpr * 2) / (dpr * 2));
+  const fit = Math.min(r.width / W, r.height / H);
+  // crisp half-step scaling on big screens, exact fit on small ones
+  const s = fit >= 2 ? Math.floor(fit * dpr * 2) / (dpr * 2) : fit;
   const w = W * s, h = H * s;
   Object.assign(canvas.style, {
     position: 'absolute', width: `${w}px`, height: `${h}px`,
@@ -119,7 +136,7 @@ function layoutCanvas() {
   }
 }
 window.addEventListener('resize', layoutCanvas);
-window.addEventListener('scroll', () => !document.body.classList.contains('in-menu') && layoutCanvas());
+
 
 // ------------------------------------------------------------------ MENU
 
@@ -245,6 +262,7 @@ function renderMenu(prefillCode = '') {
     btn.disabled = true;
     btn.textContent = 'Creando...';
     try {
+      await ready();
       await updateProfile(me);
       const room = await api.createRoom(me, MAPS[0].id);
       await enterRoom(room, MAPS[0].id);
@@ -316,6 +334,7 @@ async function refreshRooms() {
 
 async function join(code: string) {
   try {
+    await ready();
     await updateProfile(me);
     const room = await api.joinRoom(code, me);
     await enterRoom(room, MAPS[0].id);
@@ -367,6 +386,7 @@ async function enterRoom(room: api.RoomInfo, map: string) {
       <div class="mission-bar" id="missionBar"></div>
       <div class="canvas-slot"></div>
       <div class="self-hud px" id="selfHud"></div>
+      <div class="mobile-tabs"><button class="btn small" type="button" id="tabLeft">Sala</button><button class="btn small" type="button" id="tabRight">Mods</button></div>
     </section>
     <aside class="side right">
       <div class="notes px">
@@ -477,10 +497,10 @@ async function enterRoom(room: api.RoomInfo, map: string) {
           <button class="mode-btn${v.mode === 'pvp' ? ' on' : ''}" data-mode="pvp">${icon('swords')}<b>Arena PvP</b><small>Todos contra todos</small></button>
           <button class="mode-btn${v.mode === 'pve' ? ' on' : ''}" data-mode="pve">${icon('users')}<b>Misiones PvE</b><small>Cooperativo, ${PVE_STAGES} rondas</small></button>
         </div>
+        <button class="btn primary" id="start" ${v.players.length < minPlayers ? 'disabled title="Necesitas al menos 2 jugadores o bots"' : ''}>${v.mode === 'pve' ? 'Iniciar misiones' : 'Iniciar partida'}</button>
         <div class="maps">${MAPS.map((m) => `<button class="map-btn${m.id === v.map ? ' on' : ''}" data-map="${m.id}" title="${esc(m.description)}"><i style="background:${m.theme.glow}"></i>${esc(m.name)}</button>`).join('')}</div>
         <div class="stepper"><span>Bots</span><span class="ctr"><button class="btn small icon" data-bot="-">-</button><span class="val">${bots}</span><button class="btn small icon" data-bot="+">+</button></span></div>
         ${v.mode === 'pvp' ? `<div class="stepper"><span>Puntos para ganar</span><span class="ctr"><button class="btn small icon" data-t="-">-</button><span class="val">${v.target}</span><button class="btn small icon" data-t="+">+</button></span></div>` : ''}
-        <button class="btn primary" id="start" ${v.players.length < minPlayers ? 'disabled title="Necesitas al menos 2 jugadores o bots"' : ''}>${v.mode === 'pve' ? 'Iniciar misiones' : 'Iniciar partida'}</button>
       `;
       el.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => (b.onclick = () => { s.setMode(b.dataset.mode as Mode); sfx.click(); paintHostPanel(); }));
       el.querySelectorAll<HTMLButtonElement>('[data-map]').forEach((b) => (b.onclick = () => { s.setMap(b.dataset.map!); sfx.click(); paintHostPanel(); }));
@@ -656,6 +676,17 @@ async function enterRoom(room: api.RoomInfo, map: string) {
 
   // ---- misc buttons
   const link = `${location.origin}${location.pathname}?sala=${room.code}`;
+  // phones: side panels slide in as drawers
+  const toggle = (side: 'left' | 'right') => {
+    const on = document.body.classList.toggle(`show-${side}`);
+    document.body.classList.remove(`show-${side === 'left' ? 'right' : 'left'}`);
+    if (on) setTimeout(() => document.addEventListener('pointerdown', function close(e) {
+      if (!(e.target as HTMLElement).closest('.side')) { document.body.classList.remove(`show-${side}`); document.removeEventListener('pointerdown', close); }
+    }), 0);
+  };
+  $('#tabLeft').onclick = () => toggle('left');
+  $('#tabRight').onclick = () => toggle('right');
+  if (TOUCH) document.body.classList.add('touch-ui');
   $('#copyCode').onclick = () => copy(room.code, 'Código copiado');
   $('#copyLink').onclick = () => copy(link, 'Link de invitación copiado');
   $('#mute').onclick = (e) => {
@@ -832,12 +863,13 @@ function bindTouch(s: Session) {
 (async () => {
   const params = new URLSearchParams(location.search);
   const code = api.normalizeCode(params.get('sala') ?? '');
+  // show the menu right away; sign-in finishes in the background
+  renderMenu(code);
   try {
-    me = await ensureIdentity();
+    me = { ...(await identity), name: me.name || 'Jugador', char: me.char };
   } catch (err) {
     toast(errMsg(err), true);
   }
-  renderMenu(code);
   if (code.length === 5 && me.id) {
     toast(`Uniéndote a la sala ${code}...`);
     await join(code);

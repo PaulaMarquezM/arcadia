@@ -1,0 +1,30 @@
+import puppeteer from 'puppeteer-core';
+const base = process.argv[2], out = process.argv[3];
+setTimeout(() => { console.log('TIMEOUT'); process.exit(2); }, 120000);
+const browser = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new', protocolTimeout: 30000 });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+for (const [w, h] of [[1280, 720], [1920, 1080], [390, 844]]) {
+  const ctx = await browser.createBrowserContext();
+  const p = await ctx.newPage();
+  await p.setViewport({ width: w, height: h, hasTouch: w < 500, isMobile: w < 500 });
+  const t0 = Date.now();
+  await p.goto(base);
+  await p.waitForSelector('#create');
+  console.log(`${w}x${h} menu visible in ${Date.now() - t0} ms`);
+  await wait(1500);
+  await p.click('#create');
+  await p.waitForSelector('#rcode', { timeout: 20000 });
+  await p.waitForSelector('[data-bot="+"]', { timeout: 15000 });
+  await p.evaluate(() => document.querySelector('[data-bot="+"]').click());
+  await wait(300);
+  await p.evaluate(() => document.querySelector('#start')?.click());
+  await wait(5000);
+  const r = await p.evaluate(() => ({ scroll: document.documentElement.scrollHeight > innerHeight, cv: document.querySelector('#screen').getBoundingClientRect().toJSON() }));
+  console.log(`${w}x${h} game`, JSON.stringify({ scroll: r.scroll, canvas: [Math.round(r.cv.width), Math.round(r.cv.height), Math.round(r.cv.top)] }));
+  await p.screenshot({ path: `${out}/fitg-${w}.png` });
+  await p.evaluate(() => document.querySelector('#leave')?.click());
+  await wait(800);
+  await ctx.close();
+}
+await browser.close();
+process.exit(0);

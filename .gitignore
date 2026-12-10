@@ -5,3 +5,5 @@ dist
 .DS_Store
 supabase/.temp
 supabase/.branches
+.env.supabase.local
+.vercel
