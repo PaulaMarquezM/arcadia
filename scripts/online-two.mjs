@@ -5,7 +5,7 @@ setTimeout(() => { console.log('TIMEOUT'); process.exit(2); }, 90000);
 const browser = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new', protocolTimeout: 30000, args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
 const errors = [];
 const ctxA = await browser.createBrowserContext(), ctxB = await browser.createBrowserContext();
-const open = async (ctx, u) => { const p = await ctx.newPage(); await p.setViewport({ width: 1440, height: 900 }); p.on('pageerror', (e) => errors.push(e.message)); await p.goto(u); return p; };
+const open = async (ctx, u) => { const p = await ctx.newPage(); await p.setViewport({ width: 1440, height: 900 }); p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => (m.type() === 'warning' || m.type() === 'error') && errors.push(`[${u.includes('sala') ? 'B' : 'A'}] ${m.text().slice(0, 160)}`)); await p.goto(u); return p; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const a = await open(ctxA, url);
 await a.waitForSelector('#create', { timeout: 20000 });

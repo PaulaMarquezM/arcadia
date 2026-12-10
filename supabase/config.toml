@@ -21,3 +21,9 @@ enable_anonymous_sign_ins = true
 
 [functions.arena-ai]
 verify_jwt = true
+
+[auth.rate_limit]
+# many players on the same venue Wi-Fi share one IP
+anonymous_users = 1000
+sign_in_sign_ups = 1000
+token_refresh = 1800
