@@ -463,11 +463,15 @@ async function enterRoom(room: api.RoomInfo, map: string) {
     return `<span class="bar ${cls}"><i style="width:${Math.max(0, Math.min(100, (v / max) * 100))}%"></i></span>`;
   }
 
+  let playersKey = '';
   function paintPlayers() {
     const v = s.view;
     const el = $('#players');
     if (!el) return;
     const list: Partial<PlayerNet>[] = v.players.length ? v.players : s.peers.map((p) => ({ id: p.id, name: p.name, char: p.char, bot: false, sc: 0, alive: true, hp: 100, en: 100, ar: 0 }));
+    const key = JSON.stringify([s.hostId, v.phase, v.mode, v.target, list.map((p) => [p.id, p.name, p.char, p.alive, Math.round((p.hp ?? 0) / 5), Math.round((p.en ?? 0) / 10), Math.round((p.ar ?? 0) / 5), p.sc])]);
+    if (key === playersKey) return;
+    playersKey = key;
     el.innerHTML = `<span class="label">Jugadores ${list.length}/4</span>`;
     list.forEach((p, i) => {
       const card = document.createElement('div');
@@ -776,9 +780,10 @@ async function enterRoom(room: api.RoomInfo, map: string) {
   };
 
   // ---- HUD refresh
+  let hudTick = 0;
   const hudTimer = window.setInterval(() => {
     const v = s.view;
-    refreshActive();
+    if (++hudTick % 6 === 0) refreshActive(); // expiry check ~1/s
     paintSelfHud();
     paintMission();
     if (v.phase !== lastPhase) {
@@ -818,7 +823,7 @@ async function enterRoom(room: api.RoomInfo, map: string) {
       }
     }
     paintPlayers();
-  }, 150);
+  }, 200);
 
   function handleEvent(ev: GameEvent, v: WorldState) {
     if (ev.k === 'round') {

@@ -875,3 +875,11 @@ body:has(#menu .wall) .demo-ticker { display: none; }
   .tbtn { width: 46px; height: 46px; font-size: 13px; }
   .on-canvas #featured { display: none; }
 }
+
+/* performance: decorative loops only where they don't repaint the game screen */
+.pcardup::before { animation: none; }
+.pcardup:hover::before { animation: sheen 1.2s steps(8) 1; }
+.pcardup.big::before { animation: sheen 1.6s steps(8) 2; }
+body:not(.in-menu) .sb-btn, body:not(.in-menu) .logo span.l { animation: none; }
+#stage .vignette { will-change: auto; }
+#screen { will-change: transform; }

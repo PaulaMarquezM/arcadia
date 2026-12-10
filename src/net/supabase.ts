@@ -7,7 +7,8 @@ const key = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? import.meta.env.VI
 export const supabase: SupabaseClient | null =
   url && key
     ? createClient(url, key, {
-        auth: { persistSession: true, autoRefreshToken: true },
+        // per-tab session: two tabs in the same browser are two different players
+        auth: { persistSession: true, autoRefreshToken: true, storage: sessionStorage, storageKey: 'arcadia-auth' },
         realtime: { params: { eventsPerSecond: 40 } },
       })
     : null;

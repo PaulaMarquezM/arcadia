@@ -125,6 +125,8 @@ export class Session {
   // ---------------------------------------------------------------- presence / host election
 
   private handlePeers(peers: PeerMeta[]) {
+    // presence can arrive empty or without us for a moment: we are always in the room
+    if (!peers.some((p) => p.id === this.me.id)) peers = [...peers, { ...this.me }];
     this.peers = [...peers].sort((a, b) => a.joinedAt - b.joinedAt || a.id.localeCompare(b.id));
     const newHost = this.peers[0]?.id ?? this.me.id;
     const changed = newHost !== this.hostId;
