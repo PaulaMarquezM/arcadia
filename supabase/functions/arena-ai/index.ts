@@ -116,9 +116,9 @@ const SYSTEM = `Eres el "Game Master" de Arcadia, un juego de arena pixel art pa
 Los jugadores proponen modificaciones absurdas y tú las traduces a ajustes del motor. La arena cambia al instante, en plena partida.
 
 Solo puedes usar estos controles (todo lo demás no existe):
-- physics: multiplicadores donde 1 = normal. gravity 0.15-3, moveSpeed 0.3-3, jump 0.4-2.5, friction 0.02-3 (bajo = resbaloso),
-  playerScale 0.4-2.4 (tamaño de los personajes), timeScale 0.4-1.8 (velocidad del tiempo), projectileSpeed 0.3-3,
-  knockback 0-4 (empuje de explosiones). wind en px/s² de -500 a 500 (0 = sin viento). extraJumps 0-5 (saltos extra en el aire).
+- physics: multiplicadores donde 1 = normal. gravity 0.45-1.8, moveSpeed 0.6-1.6, jump 0.7-1.5, friction 0.12-2 (bajo = resbaloso),
+  playerScale 0.6-1.7 (tamaño de los personajes), timeScale 0.7-1.3 (velocidad del tiempo), projectileSpeed 0.6-1.8,
+  knockback 0.5-2 (empuje de explosiones). wind en px/s² de -220 a 220 (0 = sin viento). extraJumps 0-2 (saltos extra en el aire).
 - floor: tipo de superficie de la roca: normal, lava (tocarla mata; las plataformas de madera son seguras), ice, bouncy,
   sticky, conveyor_left, conveyor_right. null = no cambiar.
 - risingLava: la lava sube desde abajo.
@@ -135,13 +135,13 @@ Solo puedes usar estos controles (todo lo demás no existe):
 - lootRain: muchos más cofres, armas y pociones.
 - giveAll: power-up instantáneo para todos al aplicar la mod: potion (vida), shield (resistencia), battery (energía),
   triple / rapid / heavy (armas), boots (velocidad), power (daño), coin, key. null = nada.
-- durationSec: null = permanente hasta que alguien pida volver a la normalidad, o 10-300 segundos.
+- durationSec: cuánto dura el efecto, 15-90 segundos (normalmente 30-60). Los efectos que marean duran 20 como máximo.
 - clearAll: true solo si piden explícitamente volver a la normalidad / quitar todo.
 
 Reglas:
 1. Interpreta la intención con creatividad: si piden algo que no existe literalmente ("modo gelatina", "todos borrachos"),
    combínalo con los controles disponibles para lograr el efecto más gracioso posible.
-2. Debe seguir siendo jugable: no combines a la vez valores extremos en todo.
+2. Debe seguir siendo jugable y divertido: cambia 1 a 3 cosas como máximo, con valores moderados. Que el efecto se note, pero que se pueda seguir peleando.
 3. Deja en neutro (1, 0, false, null) lo que no tenga que ver con la propuesta.
 4. title: nombre corto y épico del parche (máximo 6 palabras). announcer: grito corto en MAYÚSCULAS (máximo 4 palabras).
 5. patchNotes: de 2 a 4 notas de parche estilo videojuego, en español, graciosas pero precisas con los números reales

@@ -481,7 +481,7 @@ body.in-menu #stage .vignette {
   display: grid; place-items: center;
 }
 .tbtn .pixel-icon { width: 26px; height: 26px; }
-.tbtn.down { transform: translateY(2px); background: rgba(90, 70, 166, 0.9); }
+.tbtn.held { transform: translateY(2px); filter: brightness(1.35); }
 .tbtn.jump { background: rgba(255, 122, 47, 0.85); color: #1d0a04; }
 .tbtn.shoot { background: rgba(88, 224, 255, 0.85); color: #04161d; }
 
@@ -801,3 +801,77 @@ body:has(#menu .wall) .demo-ticker { display: none; }
 .pcardup.big .pu-key { grid-column: auto; align-self: center; }
 .pcardup.big .pu-key kbd { font-size: 15px; padding: 1px 6px; }
 .pu-timer i { animation-duration: 8s; }
+
+/* ================================================================ phones: gamepad layout */
+.rotate-hint { display: none; }
+@media (pointer: coarse) and (orientation: portrait) {
+  body:not(.in-menu) .rotate-hint {
+    position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; padding: 24px;
+    background: var(--ink); pointer-events: auto;
+  }
+  .rotate-hint b { font-family: var(--display); font-weight: 400; font-size: 40px; color: var(--gold); line-height: 1; }
+  .rotate-hint span { color: var(--muted); max-width: 26ch; }
+  .rotate-hint .phone { width: 46px; height: 80px; box-shadow: 0 0 0 4px var(--cyan); position: relative; animation: turn 1.8s steps(6) infinite; margin-bottom: 18px; }
+  .rotate-hint .phone::after { content: ''; position: absolute; left: 50%; bottom: 6px; width: 10px; height: 4px; margin-left: -5px; background: var(--cyan); }
+  body:not(.in-menu) .touch { display: none; }
+}
+@keyframes turn { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+
+@media (pointer: coarse) and (orientation: landscape) {
+  /* game: canvas in the middle at full height, thumbs on the sides */
+  #game, #game:has(.side) { grid-template-columns: 1fr; grid-template-rows: 1fr; padding: 0; height: 100dvh; }
+  #game .center { order: 0; display: block; position: relative; height: 100dvh; }
+  #game .canvas-slot { position: absolute; top: 0; bottom: 0; left: 50%; width: min(100vw - 300px, 100dvh * 4 / 3); transform: translateX(-50%); }
+  #game .mission-bar { display: none; }
+  #game .self-hud {
+    position: fixed; top: 6px; left: 6px; z-index: 7; width: clamp(130px, calc((100vw - 100dvh * 4 / 3) / 2 - 12px), 210px);
+    grid-template-columns: 1fr; gap: 4px; padding: 5px 6px; background: rgba(20, 12, 38, 0.9);
+  }
+  #game .self-hud .extras { display: none; }
+  #game .self-hud .sb b { font-size: 13px; min-width: 20px; }
+  #game .self-hud .bar.big { height: 6px; }
+  #game .self-hud .inv { gap: 4px; }
+  #game .self-hud .slot { width: 34px; height: 34px; }
+  #game .self-hud .slot canvas { width: 26px; height: 26px; }
+  .mobile-tabs { position: fixed; top: 6px; right: 6px; z-index: 7; display: flex; flex-direction: column; gap: 4px; width: clamp(80px, calc((100vw - 100dvh * 4 / 3) / 2 - 12px), 140px); }
+  .mobile-tabs .btn { font-size: 14px; padding: 4px 6px 6px; margin: 0; }
+  #game .side {
+    position: fixed; z-index: 9; top: 0; bottom: 0; width: min(70vw, 340px); padding: 10px; background: rgba(13, 7, 24, 0.97);
+    overflow-y: auto; transition: transform 200ms steps(5); display: flex;
+  }
+  #game .side.left { left: 0; transform: translateX(-105%); }
+  #game .side.right { right: 0; transform: translateX(105%); }
+  body.show-left #game .side.left, body.show-right #game .side.right { transform: none; }
+  body.touch-ui #game { padding-bottom: 0; }
+
+  .touch { inset: 0; padding: 0; display: block; pointer-events: none; }
+  .tpad, .tact {
+    position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); display: grid; gap: 4px; pointer-events: auto;
+    grid-template-columns: repeat(3, 50px); grid-template-rows: repeat(3, 50px);
+  }
+  .tpad { left: max(10px, env(safe-area-inset-left)); }
+  .tact { right: max(10px, env(safe-area-inset-right)); }
+  .tbtn { width: 50px; height: 50px; border-radius: 0; font-size: 14px; }
+  .tpad .up { grid-area: 1 / 2; } .tpad .left { grid-area: 2 / 1; } .tpad .right { grid-area: 2 / 3; } .tpad .down { grid-area: 3 / 2; }
+  .tact .perk { grid-area: 1 / 2; } .tact .shoot { grid-area: 2 / 1; } .tact .item { grid-area: 2 / 3; } .tact .jump { grid-area: 3 / 2; }
+  .tact .tbtn { border-radius: 50%; }
+  .tbtn.item { background: rgba(255, 210, 74, 0.85); color: #1d0a04; }
+  .tbtn.perk { background: rgba(199, 125, 255, 0.85); color: #12051d; }
+
+  /* menu on a landscape phone: two columns, essentials only */
+  #menu, #menu:has(.wall) { grid-template-columns: 1fr 1fr; grid-template-rows: auto minmax(0, 1fr); padding: 8px 14px; gap: 8px 14px; }
+  .logo-wrap > .col, .tagline, .wall, .keys, .fighter-info, .modes, .demo-ticker { display: none !important; }
+  .logo { font-size: 40px; }
+  .roster { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fighter canvas { width: 26px; height: 30px; }
+  .fighter span { font-size: 12px; }
+  .play-actions .btn.primary { font-size: 22px; padding: 6px 12px 8px; }
+  #menu .card h2 { font-size: 20px; margin-bottom: 4px; }
+}
+
+@media (pointer: coarse) and (orientation: landscape) {
+  #game .canvas-slot { width: min(100vw - 340px, 100dvh * 4 / 3); }
+  .tpad, .tact { grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(3, 46px); }
+  .tbtn { width: 46px; height: 46px; font-size: 13px; }
+  .on-canvas #featured { display: none; }
+}

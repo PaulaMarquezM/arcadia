@@ -139,29 +139,29 @@ export function sanitizeSpec(input: unknown): ModSpec {
       : [],
     clearAll: bool(raw.clearAll),
     physics: {
-      gravity: clamp(p.gravity, 0.15, 3, 1),
-      moveSpeed: clamp(p.moveSpeed, 0.3, 3, 1),
-      jump: clamp(p.jump, 0.4, 2.5, 1),
-      friction: clamp(p.friction, 0.02, 3, 1),
-      playerScale: clamp(p.playerScale, 0.4, 2.4, 1),
-      timeScale: clamp(p.timeScale, 0.4, 1.8, 1),
-      projectileSpeed: clamp(p.projectileSpeed, 0.3, 3, 1),
-      wind: clamp(p.wind, -500, 500, 0),
-      extraJumps: Math.round(clamp(p.extraJumps, 0, 5, 0)),
-      knockback: clamp(p.knockback, 0, 4, 1),
+      gravity: clamp(p.gravity, 0.45, 1.8, 1),
+      moveSpeed: clamp(p.moveSpeed, 0.6, 1.6, 1),
+      jump: clamp(p.jump, 0.7, 1.5, 1),
+      friction: clamp(p.friction, 0.12, 2, 1),
+      playerScale: clamp(p.playerScale, 0.6, 1.7, 1),
+      timeScale: clamp(p.timeScale, 0.7, 1.3, 1),
+      projectileSpeed: clamp(p.projectileSpeed, 0.6, 1.8, 1),
+      wind: clamp(p.wind, -220, 220, 0),
+      extraJumps: Math.round(clamp(p.extraJumps, 0, 2, 0)),
+      knockback: clamp(p.knockback, 0.5, 2, 1),
     },
     floor: raw.floor == null ? null : oneOf(raw.floor, FLOOR_KINDS, 'normal'),
     risingLava: bool(raw.risingLava),
     trail: raw.trail
-      ? { kind: oneOf(obj(raw.trail).kind, TRAIL_KINDS, 'bomb'), every: clamp(obj(raw.trail).every, 0.25, 5, 1) }
+      ? { kind: oneOf(obj(raw.trail).kind, TRAIL_KINDS, 'bomb'), every: clamp(obj(raw.trail).every, 1.2, 5, 2) }
       : null,
-    hotPotato: raw.hotPotato ? { fuse: clamp(obj(raw.hotPotato).fuse, 4, 30, 10) } : null,
+    hotPotato: raw.hotPotato ? { fuse: clamp(obj(raw.hotPotato).fuse, 8, 30, 12) } : null,
     rain: null,
     controls: { invertX: bool(c.invertX), autoJump: bool(c.autoJump) },
     visual: {
-      darkness: clamp(v.darkness, 0, 0.92, 0),
+      darkness: clamp(v.darkness, 0, 0.7, 0),
       tint: v.tint == null ? null : color(v.tint, '#ff00ff'),
-      shake: clamp(v.shake, 0, 1, 0),
+      shake: clamp(v.shake, 0, 0.35, 0),
       upsideDown: bool(v.upsideDown),
     },
     players: {
@@ -172,7 +172,7 @@ export function sanitizeSpec(input: unknown): ModSpec {
     cyberAttack: bool(raw.cyberAttack),
     lootRain: bool(raw.lootRain),
     giveAll: raw.giveAll == null ? null : oneOf(raw.giveAll, GIFT_ITEMS, 'potion'),
-    durationSec: raw.durationSec == null ? null : clamp(raw.durationSec, 10, 300, 60),
+    durationSec: clamp(raw.durationSec, 15, 90, 45), // every mod wears off: chaos never piles up forever
   };
 
   if (raw.rain) {
@@ -180,8 +180,8 @@ export function sanitizeSpec(input: unknown): ModSpec {
     spec.rain = {
       shape: oneOf(r.shape, SHAPES, 'rock'),
       color: color(r.color, '#c8a060'),
-      size: clamp(r.size, 4, 28, 8),
-      rate: clamp(r.rate, 0.2, 6, 1),
+      size: clamp(r.size, 5, 16, 8),
+      rate: clamp(r.rate, 0.2, 2.2, 0.8),
       origin: oneOf(r.origin, RAIN_ORIGINS, 'sky'),
       lethal: bool(r.lethal),
       explodes: bool(r.explodes),
@@ -190,6 +190,9 @@ export function sanitizeSpec(input: unknown): ModSpec {
       gravity: clamp(r.gravity, 0, 3, 1),
     };
   }
+  // disorienting effects are short
+  if (spec.visual.upsideDown || spec.controls.invertX || spec.controls.autoJump) spec.durationSec = Math.min(spec.durationSec ?? 20, 20);
+  if (spec.clearAll) spec.durationSec = null;
   if (spec.patchNotes.length === 0) spec.patchNotes = describeSpec(spec);
   return spec;
 }
@@ -247,7 +250,7 @@ export interface Rules {
   lootRain: boolean;
 }
 
-export const MAX_ACTIVE_MODS = 6;
+export const MAX_ACTIVE_MODS = 3;
 
 export function combineMods(mods: ModRecord[], now: number): Rules {
   const r: Rules = {
@@ -266,45 +269,28 @@ export function combineMods(mods: ModRecord[], now: number): Rules {
   for (const m of activeMods(mods, now)) {
     const s = m.spec;
     const p = s.physics;
-    r.physics.gravity *= p.gravity;
-    r.physics.moveSpeed *= p.moveSpeed;
-    r.physics.jump *= p.jump;
-    r.physics.friction *= p.friction;
-    r.physics.playerScale *= p.playerScale;
-    r.physics.timeScale *= p.timeScale;
-    r.physics.projectileSpeed *= p.projectileSpeed;
-    r.physics.wind += p.wind;
-    r.physics.extraJumps += p.extraJumps;
-    r.physics.knockback *= p.knockback;
+    // each knob takes the most recent non-neutral value: mods replace, they don't multiply
+    for (const k of Object.keys(NEUTRAL_PHYSICS) as (keyof PhysicsSpec)[]) {
+      if (p[k] !== NEUTRAL_PHYSICS[k]) r.physics[k] = p[k];
+    }
     if (s.floor) r.floor = s.floor;
     r.risingLava ||= s.risingLava;
     if (s.trail) r.trail = s.trail;
     if (s.hotPotato) r.hotPotato = s.hotPotato;
     if (s.rain) r.rains.push(s.rain);
-    r.controls.invertX = r.controls.invertX !== s.controls.invertX; // two inversions cancel out
+    r.controls.invertX ||= s.controls.invertX;
     r.controls.autoJump ||= s.controls.autoJump;
     r.visual.darkness = Math.max(r.visual.darkness, s.visual.darkness);
     if (s.visual.tint) r.visual.tint = s.visual.tint;
     r.visual.shake = Math.max(r.visual.shake, s.visual.shake);
-    r.visual.upsideDown = r.visual.upsideDown !== s.visual.upsideDown;
+    r.visual.upsideDown ||= s.visual.upsideDown;
     r.players.explodeOnDeath ||= s.players.explodeOnDeath;
     r.players.ghostShots ||= s.players.ghostShots;
     r.players.shotsBounce ||= s.players.shotsBounce;
     r.cyberAttack ||= s.cyberAttack;
     r.lootRain ||= s.lootRain;
   }
-  // keep stacked values playable
-  const P = r.physics;
-  P.gravity = Math.min(3, Math.max(0.15, P.gravity));
-  P.moveSpeed = Math.min(3, Math.max(0.3, P.moveSpeed));
-  P.jump = Math.min(2.5, Math.max(0.4, P.jump));
-  P.friction = Math.min(3, Math.max(0.02, P.friction));
-  P.playerScale = Math.min(2.6, Math.max(0.35, P.playerScale));
-  P.timeScale = Math.min(1.8, Math.max(0.4, P.timeScale));
-  P.projectileSpeed = Math.min(3, Math.max(0.3, P.projectileSpeed));
-  P.wind = Math.min(600, Math.max(-600, P.wind));
-  P.extraJumps = Math.min(6, P.extraJumps);
-  r.rains = r.rains.slice(-3);
+  r.rains = r.rains.slice(-2);
   return r;
 }
 
@@ -346,8 +332,8 @@ export function interpretLocally(prompt: string, seed = Date.now()): ModSpec {
     mark('Todo vuelve a la normalidad. Por ahora.');
   }
   if (has('grande', 'gigante', 'enorme', 'big', 'giant', 'huge')) {
-    s.physics.playerScale = 1.8;
-    mark('Todos comieron demasiado. Tamaño +80%.');
+    s.physics.playerScale = 1.6;
+    mark('Todos comieron demasiado. Tamaño +60%.');
   }
   if (has('chiquit', 'pequen', 'mini', 'tiny', 'small', 'enan')) {
     s.physics.playerScale = 0.55;
@@ -355,7 +341,7 @@ export function interpretLocally(prompt: string, seed = Date.now()): ModSpec {
   }
   if (has('resbal', 'hielo', 'ice', 'slip', 'jabon', 'patin')) {
     s.floor = 'ice';
-    s.physics.friction = 0.15;
+    s.physics.friction = 0.25;
     mark('Alguien enceró el piso. Fricción -85%.');
   }
   if (has('rebot', 'bounc', 'trampolin', 'gelatina', 'jelly')) {
@@ -385,7 +371,7 @@ export function interpretLocally(prompt: string, seed = Date.now()): ModSpec {
   }
   if (has('bomba', 'bomb', 'explosiv', 'mina', 'mine')) {
     if (has('camin', 'walk', 'paso', 'deja', 'pisa', 'drop')) {
-      s.trail = { kind: 'bomb', every: 1.2 };
+      s.trail = { kind: 'bomb', every: 2 };
       mark('Cada paso deja una bomba. Caminen con cuidado.');
     } else {
       s.rain = { shape: 'bomb', color: '#303040', size: 9, rate: 1.2, origin: 'sky', lethal: false, explodes: true, bounce: 0.4, homing: false, gravity: 1 };
@@ -393,7 +379,7 @@ export function interpretLocally(prompt: string, seed = Date.now()): ModSpec {
     }
   }
   if (has('fuego', 'fire', 'llama') && !s.trail) {
-    s.trail = { kind: 'fire', every: 0.4 };
+    s.trail = { kind: 'fire', every: 1.2 };
     mark('Los jugadores dejan un rastro de fuego.');
   }
   if (has('platano', 'banana')) {
@@ -401,33 +387,33 @@ export function interpretLocally(prompt: string, seed = Date.now()): ModSpec {
     mark('Se reparten cáscaras de plátano por todo el mapa.');
   }
   if (has('luna', 'moon', 'gravedad baja', 'low gravity', 'flota', 'espacio', 'space')) {
-    s.physics.gravity = 0.35;
+    s.physics.gravity = 0.55;
     mark('Gravedad lunar. Pequeño salto para un jugador.');
   }
   if (has('pesad', 'heavy', 'gravedad alta', 'high gravity', 'jupiter')) {
-    s.physics.gravity = 2;
+    s.physics.gravity = 1.6;
     mark('Gravedad de Júpiter. Saltar es un lujo.');
   }
   if (has('rapid', 'fast', 'veloz', 'cafe', 'turbo', 'speed')) {
-    s.physics.moveSpeed = 1.7;
-    s.physics.timeScale = 1.25;
-    mark('Alguien le puso café al agua. Velocidad +70%.');
+    s.physics.moveSpeed = 1.45;
+    s.physics.timeScale = 1.1;
+    mark('Alguien le puso café al agua. Velocidad +45%.');
   }
   if (has('lento', 'slow', 'camara lenta', 'matrix')) {
-    s.physics.timeScale = 0.55;
+    s.physics.timeScale = 0.75;
     mark('Cámara lenta dramática activada.');
   }
   if (has('viento', 'wind', 'tornado', 'huracan')) {
-    s.physics.wind = (seed % 2 === 0 ? 1 : -1) * 260;
+    s.physics.wind = (seed % 2 === 0 ? 1 : -1) * 180;
     mark('Un viento muy fuerte empuja a todos.');
   }
   if (has('salto', 'jump', 'brinc')) {
-    s.physics.jump = 1.45;
-    s.physics.extraJumps = 2;
-    mark('Saltos +45% y dos saltos extra en el aire.');
+    s.physics.jump = 1.3;
+    s.physics.extraJumps = 1;
+    mark('Saltos +30% y un salto extra en el aire.');
   }
   if (has('oscur', 'dark', 'apag', 'noche', 'night')) {
-    s.visual.darkness = 0.85;
+    s.visual.darkness = 0.6;
     mark('Se cortó la luz. Solo ves lo que tienes cerca.');
   }
   if (has('reves', 'invert', 'confus', 'mareo')) {
@@ -439,7 +425,7 @@ export function interpretLocally(prompt: string, seed = Date.now()): ModSpec {
     mark('La cámara está de cabeza. La física no.');
   }
   if (has('terremoto', 'earthquake', 'tiembl')) {
-    s.visual.shake = 0.6;
+    s.visual.shake = 0.3;
     s.rain = { shape: 'rock', color: '#7a6a5a', size: 10, rate: 1.5, origin: 'sky', lethal: true, explodes: false, bounce: 0.2, homing: false, gravity: 1.2 };
     mark('Terremoto: caen piedras del techo.');
   }

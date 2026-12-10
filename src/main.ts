@@ -40,7 +40,8 @@ const ICONS: Record<string, string[]> = {
   users: ['3,2,4,4', '9,2,4,4', '1,8,8,6', '8,8,7,6'],
   left: ['9,2,3,2', '6,4,3,2', '3,6,3,4', '6,10,3,2', '9,12,3,2'],
   right: ['4,2,3,2', '7,4,3,2', '10,6,3,4', '7,10,3,2', '4,12,3,2'],
-  up: ['6,3,4,3', '4,6,8,2', '2,8,12,2', '6,10,4,4'],
+  up: ['7,2,2,12', '5,4,6,2', '3,6,10,2'],
+  down: ['7,2,2,12', '5,10,6,2', '3,8,10,2'],
 };
 const icon = (name: string, color = 'currentColor') =>
   `<svg class="pixel-icon" viewBox="0 0 16 16" aria-hidden="true">${(ICONS[name] ?? [])
@@ -259,6 +260,7 @@ function renderMenu(prefillCode = '') {
   codeInput.oninput = () => (codeInput.value = api.normalizeCode(codeInput.value));
 
   $('#create').onclick = async (e) => {
+    goLandscape();
     const btn = e.currentTarget as HTMLButtonElement;
     btn.disabled = true;
     btn.textContent = 'Creando...';
@@ -275,6 +277,7 @@ function renderMenu(prefillCode = '') {
   };
   $('#joinForm').onsubmit = async (e) => {
     e.preventDefault();
+    goLandscape();
     const code = api.normalizeCode(codeInput.value);
     if (code.length !== 5) return toast('El código tiene 5 caracteres.', true);
     await join(code);
@@ -330,7 +333,7 @@ async function refreshRooms() {
         )
         .join('')
     : '<div class="empty">No hay salas abiertas. Crea una y comparte el código.</div>';
-  el.querySelectorAll<HTMLButtonElement>('.room-row').forEach((b) => (b.onclick = () => join(b.dataset.code!)));
+  el.querySelectorAll<HTMLButtonElement>('.room-row').forEach((b) => (b.onclick = () => { goLandscape(); void join(b.dataset.code!); }));
 }
 
 async function join(code: string) {
@@ -446,6 +449,7 @@ async function enterRoom(room: api.RoomInfo, map: string) {
   }, map);
   session = s;
   if (TOUCH) bindTouch(s);
+  document.querySelector<HTMLElement>('.rotate-hint')?.addEventListener('click', goLandscape);
 
   try {
     await s.start();
@@ -955,25 +959,43 @@ async function copy(text: string, msg: string) {
 // ------------------------------------------------------------------ touch controls (phones / tablets)
 
 function touchControlsHtml() {
+  // gamepad layout: d-pad on the left thumb, action diamond on the right thumb
   return `<div class="touch">
     <div class="tpad">
-      <button class="tbtn" data-key="KeyA">${icon('left')}</button>
-      <button class="tbtn" data-key="KeyW">${icon('up')}</button>
-      <button class="tbtn" data-key="KeyD">${icon('right')}</button>
+      <button class="tbtn up" data-key="KeyW" aria-label="Arriba">${icon('up')}</button>
+      <button class="tbtn left" data-key="KeyA" aria-label="Izquierda">${icon('left')}</button>
+      <button class="tbtn right" data-key="KeyD" aria-label="Derecha">${icon('right')}</button>
+      <button class="tbtn down" data-key="KeyS" aria-label="Abajo">${icon('down')}</button>
     </div>
     <div class="tact">
       <button class="tbtn perk" data-key="KeyK">HAB</button>
       <button class="tbtn shoot" data-key="KeyJ">DISP</button>
+      <button class="tbtn item" data-key="Digit1">OBJ</button>
       <button class="tbtn jump" data-key="Space">SALTO</button>
     </div>
-  </div>`;
+  </div>
+  <div class="rotate-hint"><div class="phone"></div><b>Gira tu teléfono</b><span>Arcadia se juega en horizontal, como un mando.</span></div>`;
+}
+
+/** Phones: fullscreen + landscape lock. Must run inside a tap (user gesture). */
+function goLandscape() {
+  if (!TOUCH) return;
+  const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+  const lock = () => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })?.lock?.('landscape').catch(() => {});
+  try {
+    const p = el.requestFullscreen?.({ navigationUI: 'hide' });
+    if (p) p.then(lock).catch(() => {});
+    else el.webkitRequestFullscreen?.();
+  } catch {
+    /* iOS Safari: the rotate hint takes over */
+  }
 }
 
 function bindTouch(s: Session) {
   document.querySelectorAll<HTMLElement>('.tbtn').forEach((b) => {
     const code = b.dataset.key!;
-    const on = (e: Event) => { e.preventDefault(); s.input.press(code, true); b.classList.add('down'); };
-    const off = (e: Event) => { e.preventDefault(); s.input.press(code, false); b.classList.remove('down'); };
+    const on = (e: Event) => { e.preventDefault(); s.input.press(code, true); b.classList.add('held'); };
+    const off = (e: Event) => { e.preventDefault(); s.input.press(code, false); b.classList.remove('held'); };
     b.addEventListener('pointerdown', on);
     b.addEventListener('pointerup', off);
     b.addEventListener('pointercancel', off);
