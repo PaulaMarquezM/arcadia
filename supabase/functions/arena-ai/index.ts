@@ -22,6 +22,42 @@ import {
 
 const MODEL = Deno.env.get('ARENA_AI_MODEL') ?? 'claude-opus-5-5';
 
+// Provider: an OpenAI key (OPENAI_API_KEY, or an "sk-proj-"/"sk-" key stored as
+// ANTHROPIC_API_KEY) uses ChatGPT; an "sk-ant-" key uses Claude.
+const RAW_ANTHROPIC = Deno.env.get('ANTHROPIC_API_KEY') ?? '';
+const OPENAI_KEY = Deno.env.get('OPENAI_API_KEY') ?? (RAW_ANTHROPIC && !RAW_ANTHROPIC.startsWith('sk-ant-') ? RAW_ANTHROPIC : '');
+const ANTHROPIC_KEY = RAW_ANTHROPIC.startsWith('sk-ant-') ? RAW_ANTHROPIC : '';
+const OPENAI_MODEL = Deno.env.get('OPENAI_MODEL') ?? 'gpt-4o-mini';
+let lastError = '';
+
+/** ChatGPT with a strict JSON schema; returns the parsed object or null. */
+async function openaiJson(system: string, user: string, name: string, schema: Record<string, unknown>): Promise<any | null> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 12_000);
+  try {
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: { Authorization: `Bearer ${OPENAI_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: OPENAI_MODEL,
+        messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+        response_format: { type: 'json_schema', json_schema: { name, strict: true, schema } },
+      }),
+    });
+    if (!res.ok) {
+      lastError = `openai ${res.status}: ${(await res.text()).slice(0, 200)}`;
+      return null;
+    }
+    const data = await res.json();
+    const msg = data?.choices?.[0]?.message;
+    if (!msg || msg.refusal || !msg.content) return null;
+    return JSON.parse(msg.content);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -114,12 +150,16 @@ Reglas:
 
 let anthropic: Anthropic | null = null;
 function client() {
-  anthropic ??= new Anthropic({ timeout: 12_000, maxRetries: 1 });
+  anthropic ??= new Anthropic({ apiKey: ANTHROPIC_KEY, timeout: 12_000, maxRetries: 1 });
   return anthropic;
 }
 
 async function interpretWithClaude(prompt: string): Promise<ModSpec | null> {
-  if (!Deno.env.get('ANTHROPIC_API_KEY')) return null;
+  if (OPENAI_KEY) {
+    const out = await openaiJson(SYSTEM, `Propuesta del jugador: """${prompt}"""`, 'mod', MOD_SCHEMA);
+    return out ? sanitizeSpec(out) : null;
+  }
+  if (!ANTHROPIC_KEY) return null;
   const res = await client().messages.create({
     model: MODEL,
     max_tokens: 4000,
@@ -133,8 +173,21 @@ async function interpretWithClaude(prompt: string): Promise<ModSpec | null> {
   return sanitizeSpec(JSON.parse(text.text));
 }
 
+const SUGGEST_SYSTEM =
+  'Eres el Game Master de Arcadia, un juego de arena pixel art. Propón UNA modificación ridícula y divertida ' +
+  'para la arena, en español, máximo 14 palabras, sin comillas. Puede mezclar gravedad, tamaños, pisos de lava/hielo, ' +
+  'lluvias de objetos absurdos, patatas explosivas, bombas al caminar, viento, oscuridad, power-ups para todos o controles invertidos.';
+
 async function suggestWithClaude(recent: string[]): Promise<string | null> {
-  if (!Deno.env.get('ANTHROPIC_API_KEY')) return null;
+  const ask = recent.length
+    ? `Ya se usaron estas ideas, no las repitas:\n- ${recent.slice(-8).join('\n- ')}\nDame una nueva.`
+    : 'Dame una idea.';
+  if (OPENAI_KEY) {
+    const out = await openaiJson(SUGGEST_SYSTEM, ask, 'idea', obj({ idea: { type: 'string' } }));
+    const idea = String(out?.idea ?? '').trim();
+    return idea ? idea.slice(0, 200) : null;
+  }
+  if (!ANTHROPIC_KEY) return null;
   const res = await client().messages.create({
     model: MODEL,
     max_tokens: 2000,
@@ -201,6 +254,7 @@ Deno.serve(async (req) => {
   if (!spec) {
     spec = interpretLocally(prompt);
     source = 'fallback';
+    if (lastError) console.error(lastError);
   }
 
   const { data, error } = await sb
@@ -220,5 +274,5 @@ Deno.serve(async (req) => {
     const status = error.message.includes('SLOW_DOWN') ? 429 : 403;
     return json({ error: error.message }, status);
   }
-  return json({ mod: data });
+  return json({ mod: data, provider: OPENAI_KEY ? 'openai' : ANTHROPIC_KEY ? 'anthropic' : 'none', note: source === 'fallback' ? lastError.slice(0, 120) : undefined });
 });

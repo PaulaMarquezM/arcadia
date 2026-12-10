@@ -14,7 +14,7 @@ const code = room.data[0].code, roomId = room.data[0].room_id;
 const j = await b.rpc('join_room', { p_code: code, p_nickname: 'Test B', p_character: 'sapito' }); ok('join_room', !j.error);
 const open = await a.rpc('list_open_rooms'); ok(`list_open_rooms (${open.data?.length})`, !open.error);
 const fn = await b.functions.invoke('arena-ai', { body: { action: 'interpret', roomId, prompt: 'todos gigantes y el piso es lava', author: 'Test B' } });
-ok(`edge function interpret -> ${fn.data?.mod?.spec?.title ?? JSON.stringify(fn.error?.message ?? fn.data)} (${fn.data?.mod?.source})`, !!fn.data?.mod);
+ok(`edge function interpret -> ${fn.data?.mod?.spec?.title ?? JSON.stringify(fn.error?.message ?? fn.data)} (${fn.data?.mod?.source}, ${fn.data?.provider} ${fn.data?.note ?? ''}) notes: ${JSON.stringify(fn.data?.mod?.spec?.patchNotes)}`, !!fn.data?.mod);
 const mods = await a.from('mods').select('id').eq('room_id', roomId); ok(`mods visible to members (${mods.data?.length})`, mods.data?.length === 1);
 const outsider = mk(); await outsider.auth.signInAnonymously();
 const leak = await outsider.from('mods').select('id').eq('room_id', roomId); ok('RLS hides mods from outsiders', (leak.data ?? []).length === 0);

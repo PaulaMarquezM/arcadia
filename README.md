@@ -1,4 +1,4 @@
-# Patch Party
+# Arcadia
 
 Arena multijugador pixel art para el navegador. Hasta 4 jugadores entran a la misma partida con un código de invitación, pelean, y en cualquier momento cualquiera puede **proponer una modificación ridícula**: "todos gigantes", "el piso es lava", "patata explosiva", "cada paso deja una bomba"... Una IA la interpreta, la arena cambia **al instante para todos**, y cada cambio publica sus propias **patch notes**.
 
@@ -62,7 +62,8 @@ Sin variables de entorno, el juego corre en **modo local**: abre dos pestañas c
 3. Activa **Anonymous Sign-Ins** en Auth > Providers (o `supabase config push`).
 4. Despliega la función y su secreto:
    ```bash
-   supabase secrets set ANTHROPIC_API_KEY=sk-ant-...
+   supabase secrets set OPENAI_API_KEY=sk-...      # ChatGPT (gpt-4o-mini, cambiable con OPENAI_MODEL)
+   # o bien: supabase secrets set ANTHROPIC_API_KEY=sk-ant-...   (Claude)
    supabase functions deploy arena-ai
    ```
    Opcional: `ARENA_AI_MODEL` para cambiar el modelo (por defecto `claude-opus-5-5`).
