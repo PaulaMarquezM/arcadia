@@ -41,21 +41,21 @@ export const MAPS: MapDef[] = [
       wood: '#a8743c', woodDark: '#5c3a1c', glow: '#58e0ff', particle: '#8fe8ff',
     },
     rows: [
-      '########    ########',
-      '#  t            t  #',
-      '#                  #',
-      '#   ===  ##  ===   #',
-      '#        ##        #',
-      '  P    ======    P  ',
-      '##                ##',
-      '#    ===    ===    #',
-      '#  m            m  #',
-      '###      ##      ###',
-      '#   P   ====   P   #',
-      '#  ===        ===  #',
-      '#        mm        #',
-      '###  ##      ##  ###',
       '#######      #######',
+      '#t                t#',
+      '#     P      P     #',
+      '#    ====  ====    #',
+      '##                ##',
+      '#m                m#',
+      '###   ========   ###',
+      '                    ',
+      '         mm         ',
+      '#  ===  ####  ===  #',
+      '#P      ####      P#',
+      '###     ####     ###',
+      '#m  ==  ####  ==  m#',
+      '###     ####     ###',
+      '####    ####    ####',
     ],
   },
   {
@@ -70,19 +70,19 @@ export const MAPS: MapDef[] = [
     rows: [
       '####################',
       '#t       ##       t#',
-      '#                  #',
+      '#    P   ##   P    #',
       '#  ====      ====  #',
-      '#P               P #',
+      '#P                P#',
       '####    ====    ####',
       '                    ',
-      '#   ##        ##   #',
-      '#   ##  ====  ##   #',
       '#                  #',
-      '#==   P      P   ==#',
-      '#    ####  ####    #',
-      '#  t            t  #',
-      '##   ==      ==   ##',
-      '#####   ####   #####',
+      '#   ===      ===   #',
+      '#t                t#',
+      '##      ####      ##',
+      '#==     ####     ==#',
+      '#       ####       #',
+      '##  ==  ####  ==  ##',
+      '####    ####    ####',
     ],
   },
   {
@@ -96,20 +96,20 @@ export const MAPS: MapDef[] = [
     },
     rows: [
       '#####          #####',
+      '#                  #',
       '#c                c#',
-      '#   ##        ##   #',
-      '#   ##  P  P  ##   #',
-      '#      ======      #',
+      '#   P          P   #',
+      '#  ====      ====  #',
       '#                  #',
-      '  ===          ===  ',
-      '        ####        ',
-      '#P      #  #      P#',
-      '###              ###',
-      '#    ===    ===    #',
-      '#                  #',
-      '#  c   ##  ##   c  #',
-      '##     ##  ##     ##',
-      '#####          #####',
+      '##     ======     ##',
+      '       #    #       ',
+      '#P     #    #     P#',
+      '###    # c  #    ###',
+      '#  === #    # ===  #',
+      '#      #    #      #',
+      '#  c   #    #   c  #',
+      '#####  ######  #####',
+      '######        ######',
     ],
   },
   {
@@ -133,7 +133,7 @@ export const MAPS: MapDef[] = [
       '   ===        ===   ',
       '                    ',
       ' P     ######     P ',
-      '###               ##',
+      '##                ##',
       '       m    m       ',
       '     ##########     ',
       '                    ',
@@ -145,7 +145,7 @@ export interface ParsedMap {
   def: MapDef;
   solid: Uint8Array; // 1 solid, 2 one-way platform
   spawns: { x: number; y: number }[];
-  decor: { kind: 't' | 'm' | 'c'; x: number; y: number }[];
+  decor: { kind: 't' | 'm' | 'c'; x: number; y: number; wall?: -1 | 1 }[];
 }
 
 export function parseMap(def: MapDef): ParsedMap {
@@ -162,6 +162,20 @@ export function parseMap(def: MapDef): ParsedMap {
       else if (ch === 't' || ch === 'm' || ch === 'c') decor.push({ kind: ch, x: c * TILE, y: r * TILE });
     }
   }
+  // decorations must be supported: plants/crystals on the ground, torches on the ground or a wall
+  const solidAt = (c: number, r: number) => r >= 0 && r < ROWS && c >= 0 && c < COLS && solid[r * COLS + c] === 1;
+  const valid = decor.filter((d) => {
+    const c = d.x / TILE, r = d.y / TILE;
+    if (d.kind === 't') {
+      if (solidAt(c, r + 1)) return true;
+      if (solidAt(c - 1, r)) return (d.wall = -1), true;
+      if (solidAt(c + 1, r)) return (d.wall = 1), true;
+      return false;
+    }
+    return solidAt(c, r + 1);
+  });
+  decor.length = 0;
+  decor.push(...valid);
   if (spawns.length === 0) spawns.push({ x: W / 2, y: H / 2 });
   return { def, solid, spawns, decor };
 }

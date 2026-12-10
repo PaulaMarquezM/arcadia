@@ -225,7 +225,7 @@ export class Renderer {
 
     // torches & glows behind tiles
     for (const d of map.decor) {
-      const cx = d.x + 8, cy = d.y + 8;
+      const cx = d.x + 8 + (d.wall ? d.wall * 4 : 0), cy = d.y + (d.kind === 't' ? 5 : 12);
       ctx.globalAlpha = 0.12 + 0.04 * Math.sin(time * 6 + d.x);
       ctx.fillStyle = d.kind === 't' ? '#ffb040' : th.glow;
       circle(ctx, cx, cy, 22);
@@ -234,7 +234,7 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
     ctx.drawImage(this.layer!, 0, 0);
-    for (const d of map.decor) if (d.kind === 't') this.drawTorch(d.x, d.y, time);
+    for (const d of map.decor) if (d.kind === 't') this.drawTorch(d.x + (d.wall ? d.wall * 4 : 0), d.y - (d.wall ? 3 : 0), time, d.wall);
 
     this.drawFloorEffect(map, rules.floor, time);
 
@@ -410,10 +410,16 @@ export class Renderer {
     ctx.restore();
   }
 
-  private drawTorch(x: number, y: number, t: number) {
+  private drawTorch(x: number, y: number, t: number, wall?: -1 | 1) {
     const { ctx } = this;
     ctx.fillStyle = '#5c3a1c';
-    ctx.fillRect(x + 7, y + 8, 2, 7);
+    if (wall) {
+      // iron bracket into the wall
+      ctx.fillStyle = '#3a3040';
+      ctx.fillRect(wall < 0 ? x : x + 9, y + 10, 7, 2);
+      ctx.fillStyle = '#5c3a1c';
+      ctx.fillRect(x + 7, y + 8, 2, 5);
+    } else ctx.fillRect(x + 7, y + 8, 2, 7);
     ctx.fillStyle = '#a8743c';
     ctx.fillRect(x + 6, y + 7, 4, 2);
     const f = Math.floor(t * 10) % 3;
@@ -826,15 +832,14 @@ function paintBackdrop(map: ParsedMap): HTMLCanvasElement {
           const hh = Math.floor(hgt * Math.min(1, k * 1.6));
           b.fillRect(cx - w / 2 + i, H - hh, 2, hh);
         }
-        b.fillStyle = '#ff5a1a';
-        b.fillRect(cx - 6, H - hgt, 12, 2);
         b.fillStyle = '#2a0c0a';
       }
       silhouette(b, '#3a120c', 28, 8, 0.05, 3);
       // lava rivers on far slopes
-      b.fillStyle = '#ff6a1a';
-      for (let y = H - 140; y < H; y += 2) b.fillRect(232 + Math.round(Math.sin(y * 0.15) * 3), y, 2, 2);
-      for (let y = H - 110; y < H; y += 2) b.fillRect(58 + Math.round(Math.sin(y * 0.2) * 2), y, 1, 2);
+      // faint lava glow on the far slopes (kept dark so it never reads as foreground)
+      b.fillStyle = '#5a1a0c';
+      for (let y = H - 120; y < H; y += 2) b.fillRect(230 + Math.round(Math.sin(y * 0.15) * 3), y, 3, 2);
+      for (let y = H - 90; y < H; y += 2) b.fillRect(58 + Math.round(Math.sin(y * 0.2) * 2), y, 2, 2);
       // hanging chains
       b.fillStyle = '#4a3a3a';
       for (const cx of [40, 120, 200, 280]) for (let y = 0; y < 30 + hash(cx, 1) * 40; y += 4) b.fillRect(cx + (y % 8 ? 0 : 1), y, 2, 3);
@@ -874,13 +879,13 @@ function paintBackdrop(map: ParsedMap): HTMLCanvasElement {
       }
       // distant floating islands with tiny waterfalls
       for (const [cx, cy, w] of [[150, 70, 50], [260, 110, 40], [90, 150, 30]]) {
-        b.fillStyle = '#7ab0c8';
+        // distant island: same hue as the haze so it stays in the background
+        b.fillStyle = '#86b8d4';
         for (let i = 0; i < w; i += 2) {
-          const d = Math.floor((1 - Math.abs(i - w / 2) / (w / 2)) * w * 0.35);
+          const d = Math.floor(Math.sqrt(1 - ((i - w / 2) / (w / 2)) ** 2) * w * 0.3);
           b.fillRect(cx - w / 2 + i, cy, 2, d);
         }
-        b.fillStyle = '#8ac8a0'; b.fillRect(cx - w / 2, cy - 3, w, 3);
-        b.fillStyle = '#d8f4ff'; b.fillRect(cx + w / 4, cy + 2, 1, 26);
+        b.fillStyle = '#94c8c8'; b.fillRect(cx - w / 2, cy - 2, w, 2);
       }
       silhouette(b, '#88c8d8', 40, 10, 0.04, 9);
       silhouette(b, '#6aa8b8', 22, 6, 0.07, 4);
@@ -897,12 +902,10 @@ function paintBackdrop(map: ParsedMap): HTMLCanvasElement {
         for (let i = 0; i < h; i += 2) b.fillRect(x + Math.floor(i / 6), 20 + i, Math.max(1, 6 - Math.floor(i / 5)), 2);
       }
       for (const [cx, cy] of [[48, 190], [150, 205], [272, 180], [210, 60]]) {
-        b.fillStyle = '#58e0ff55'; b.beginPath(); b.arc(cx, cy, 14, 0, Math.PI * 2); b.fill();
-        b.fillStyle = '#58e0ff'; b.fillRect(cx - 1, cy - 8, 3, 10); b.fillRect(cx - 5, cy - 3, 2, 6); b.fillRect(cx + 4, cy - 4, 2, 7);
-        b.fillStyle = '#e0ffff'; b.fillRect(cx, cy - 7, 1, 4);
+        // far crystals in the cave wall: muted so they read as background
+        b.fillStyle = '#3a4a8a'; b.fillRect(cx - 1, cy - 8, 3, 10); b.fillRect(cx - 5, cy - 3, 2, 6); b.fillRect(cx + 4, cy - 4, 2, 7);
+        b.fillStyle = '#5a7ac0'; b.fillRect(cx, cy - 7, 1, 4);
       }
-      // waterfall rock lip
-      b.fillStyle = '#1a1040'; b.fillRect(176, 60, 20, 4);
     }
   }
   void th;
@@ -963,16 +966,7 @@ function drawBackdropFx(ctx: CanvasRenderingContext2D, id: string, th: Theme, t:
       }
       break;
     default: {
-      // waterfall + spores
-      for (let y = 64; y < H; y += 2) {
-        const off = Math.floor((y + t * 60) % 6);
-        ctx.fillStyle = off < 3 ? '#6ab8ff' : '#a8e0ff';
-        ctx.globalAlpha = 0.35;
-        ctx.fillRect(180 + Math.round(Math.sin(y * 0.1) * 1), y, 6, 2);
-      }
-      ctx.globalAlpha = 0.5;
-      ctx.fillStyle = '#e0ffff';
-      ctx.fillRect(178, H - 30 + Math.round(Math.sin(t * 8) * 2), 10, 2);
+      // floating glowing spores
       for (let i = 0; i < 28; i++) {
         const px = (hash(i, 11) * W + t * (6 + hash(i, 12) * 10)) % W;
         const py = (hash(i, 13) * H - t * (4 + hash(i, 14) * 8) + H * 10) % H;
