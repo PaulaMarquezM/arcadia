@@ -420,6 +420,10 @@ async function enterRoom(room: api.RoomInfo, map: string) {
   let lastMatchWinner: string | null = null;
   let modCounter = 0;
   let ideasTimer = 0;
+  let playersKey = '';
+  let hudKey = '';
+  let missionKey = '';
+  let missionBig = 0;
   let featuredIdea = '';
   let featuredTimer = 0;
   let lastFeatured = -1e9; // the floating card shows at most every 75 s
@@ -445,6 +449,7 @@ async function enterRoom(room: api.RoomInfo, map: string) {
     },
     onIdea: (idea, from) => showIdea(idea, from),
     onIdeas: (list) => paintIdeas(list),
+    onModSwap: (oldId, m) => swapPatch(oldId, m),
     onEvent: (ev, view) => handleEvent(ev, view),
   }, map);
   session = s;
@@ -463,7 +468,6 @@ async function enterRoom(room: api.RoomInfo, map: string) {
     return `<span class="bar ${cls}"><i style="width:${Math.max(0, Math.min(100, (v / max) * 100))}%"></i></span>`;
   }
 
-  let playersKey = '';
   function paintPlayers() {
     const v = s.view;
     const el = $('#players');
@@ -528,7 +532,6 @@ async function enterRoom(room: api.RoomInfo, map: string) {
   }
 
   // ---- own HUD under the canvas: health, energy, resistance, inventory
-  let hudKey = '';
   function paintSelfHud() {
     const v = s.view;
     const p = v.players.find((x) => x.id === me.id);
@@ -569,8 +572,6 @@ async function enterRoom(room: api.RoomInfo, map: string) {
 
   // Missions live in a small speech bubble on the arena: readable, compact,
   // and it slides to the bottom whenever your character is near the top.
-  let missionKey = '';
-  let missionBig = 0;
   function paintMission() {
     const v = s.view;
     const el = $('#missionBubble');
@@ -619,6 +620,19 @@ async function enterRoom(room: api.RoomInfo, map: string) {
     refreshActive();
   }
 
+  function swapPatch(oldId: string, m: ModRecord) {
+    const el = document.querySelector<HTMLElement>(`.patch[data-id="${CSS.escape(oldId)}"]`);
+    if (!el) return;
+    el.dataset.id = m.id;
+    const v = el.querySelector('.v span')?.textContent ?? '';
+    el.innerHTML = `
+      <div class="v"><span>${esc(v)}</span><span class="chip ${m.source === 'ai' ? 'ai' : 'fb'}">${m.source === 'ai' ? 'IA' : 'Auto'}</span></div>
+      <h3>${esc(m.spec.title)}</h3>
+      <p class="q">"${esc(m.prompt)}" · ${esc(m.author)}</p>
+      <ul>${m.spec.patchNotes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
+    el.classList.add('fresh');
+  }
+
   function refreshActive() {
     const active = new Set(activeMods(s.mods, Date.now()).map((m) => m.id));
     document.querySelectorAll<HTMLElement>('.patch').forEach((el) => el.classList.toggle('expired', !active.has(el.dataset.id!)));
@@ -635,9 +649,12 @@ async function enterRoom(room: api.RoomInfo, map: string) {
     busy = true;
     sendBtn.disabled = true;
     sendBtn.innerHTML = `<span class="thinking"><i></i><i></i><i></i></span> IA pensando`;
+    // instant preview with the local interpreter, then the AI's version replaces it
+    const preview: ModRecord = { id: `tmp-${crypto.randomUUID()}`, prompt: text.slice(0, 200), author: me.name, source: 'fallback', spec: interpretLocally(text), createdAt: Date.now() };
+    s.shareMod(preview);
     try {
       const mod = await api.proposeMod(room, text, me);
-      s.shareMod(mod);
+      s.shareSwap(preview.id, mod);
       promptEl.value = '';
       $('#ideaBox').innerHTML = '';
       $('#featured').innerHTML = '';

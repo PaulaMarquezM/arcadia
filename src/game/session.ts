@@ -31,6 +31,7 @@ export interface SessionHooks {
   onHost(isHost: boolean): void;
   onIdea(idea: string, from: string): void;
   onIdeas(list: string[]): void;
+  onModSwap(oldId: string, mod: ModRecord): void;
 }
 
 export class Session {
@@ -97,6 +98,7 @@ export class Session {
     t.on('snap', (d: { s: WorldState; ev: GameEvent[] }, from) => this.handleSnap(d, from));
     t.on('mod', (m: ModRecord) => this.addMod({ ...m, spec: m.spec }, true));
     t.on('mods', (list: ModRecord[]) => list.forEach((m) => this.addMod(m, false)));
+    t.on('modswap', (d: { old: string; mod: ModRecord }) => this.swapMod(d.old, d.mod));
     t.on('hello', () => {
       if (this.isHost) t.send('mods', this.mods);
     });
@@ -156,6 +158,9 @@ export class Session {
 
   addMod(m: ModRecord, fresh: boolean) {
     if (!m?.id || this.mods.some((x) => x.id === m.id)) return;
+    // the AI version of a preview we already show: swap silently instead of adding twice
+    const preview = this.mods.find((x) => x.id.startsWith('tmp-') && x.prompt === m.prompt && x.author === m.author);
+    if (preview) return this.swapMod(preview.id, m);
     this.mods.push(m);
     this.mods.sort((a, b) => a.createdAt - b.createdAt);
     if (fresh) {
@@ -165,6 +170,21 @@ export class Session {
       this.renderer.shake(0.3);
     }
     this.hooks.onMod(m, fresh);
+  }
+
+  /** Replace an instant local preview with the AI's version (same slot in the timeline). */
+  swapMod(oldId: string, mod: ModRecord) {
+    const old = this.mods.find((m) => m.id === oldId);
+    this.mods = this.mods.filter((m) => m.id !== oldId);
+    if (this.mods.some((m) => m.id === mod.id)) { this.hooks.onModSwap(oldId, mod); return; }
+    this.mods.push({ ...mod, createdAt: old?.createdAt ?? mod.createdAt });
+    this.mods.sort((a, b) => a.createdAt - b.createdAt);
+    this.hooks.onModSwap(oldId, mod);
+  }
+
+  shareSwap(oldId: string, mod: ModRecord) {
+    this.swapMod(oldId, mod);
+    this.transport.send('modswap', { old: oldId, mod });
   }
 
   /** Called by the UI after the proposal comes back (AI or fallback). */

@@ -26,8 +26,9 @@ await wait(4500);
 await b.bringToFront();
 await b.type('#prompt', 'escudos para todos y gravedad lunar');
 await b.keyboard.press('Enter');
-await wait(6000);
-const feed = (p) => p.$$eval('.patch h3', (els) => els.map((e) => e.textContent));
+for (let i = 0; i < 12; i++) { await wait(1000); const fa = await a.$$eval('.patch h3', (e) => e.length); const fb = await b.$$eval('.patch h3', (e) => e.length); if (fa && fb) { console.log('mod reached both after', i + 1, 's'); break; } }
+const feed = (p) => p.$$eval('.patch', (els) => els.map((e) => e.querySelector('h3').textContent + ' [' + e.querySelector('.chip').textContent + ']'));
+await wait(9000);
 console.log('A patches', await feed(a), '| B patches', await feed(b));
 await b.screenshot({ path: process.argv[3] });
 console.log('errors:', errors.length ? errors.slice(0, 5) : 'none');
