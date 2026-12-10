@@ -279,6 +279,16 @@ export async function leaderboard(): Promise<LeaderRow[]> {
   }));
 }
 
+export async function liveCounts(): Promise<{ open: number; matches: number; players: number }> {
+  if (!supabase) return { open: 0, matches: 0, players: 0 };
+  const [o, m, p] = await Promise.all([
+    supabase.rpc('list_open_rooms'),
+    supabase.from('match_results').select('id', { count: 'exact', head: true }),
+    supabase.from('profiles').select('id', { count: 'exact', head: true }),
+  ]);
+  return { open: o.data?.length ?? 0, matches: m.count ?? 0, players: p.count ?? 0 };
+}
+
 export interface Highlight {
   url: string;
   winner: string;

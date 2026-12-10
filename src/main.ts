@@ -1,6 +1,6 @@
 import './style.css';
 import { THREAT_INFO } from '../supabase/functions/_shared/cyber';
-import { activeMods, POWERUP_IDEAS, RIDICULOUS_IDEAS, type ModRecord } from '../supabase/functions/_shared/mods';
+import { activeMods, interpretLocally, POWERUP_IDEAS, RIDICULOUS_IDEAS, type ModRecord } from '../supabase/functions/_shared/mods';
 import * as api from './net/api';
 import { ONLINE, ensureIdentity, randomName, saveMe, updateProfile, type Me } from './net/supabase';
 import type { PeerMeta } from './net/transport';
@@ -158,7 +158,7 @@ function renderMenu(prefillCode = '') {
       <div class="col" style="align-items:flex-end; gap:10px">
         <span class="version">v2.0 · notas incluidas</span>
         <div class="status-row">
-          ${ONLINE ? `<span class="chip live">${icon('spark')} Supabase en línea</span>` : `<span class="chip warn">Modo local · abre otra pestaña para jugar</span>`}
+          ${ONLINE ? `<button class="chip live sb-btn" id="sbInfo" type="button" title="Qué usamos de Supabase">${icon('spark')} Hecho con Supabase</button>` : `<span class="chip warn">Modo local · abre otra pestaña para jugar</span>`}
           <button class="btn ghost small icon" id="mute" title="Sonido">${icon(isMuted() ? 'mute' : 'sound')}</button>
         </div>
       </div>
@@ -253,6 +253,7 @@ function renderMenu(prefillCode = '') {
     setMuted(!isMuted());
     (e.currentTarget as HTMLElement).innerHTML = icon(isMuted() ? 'mute' : 'sound');
   };
+  document.querySelector<HTMLButtonElement>('#sbInfo')?.addEventListener('click', showSupabaseInfo);
 
   const codeInput = $<HTMLInputElement>('#code');
   codeInput.oninput = () => (codeInput.value = api.normalizeCode(codeInput.value));
@@ -393,7 +394,7 @@ async function enterRoom(room: api.RoomInfo, map: string) {
         <header><h2>Patch notes</h2><small id="activeCount">0 activas</small></header>
         <div class="feed" id="feed"><div class="empty">La arena está en su versión original.<br>Escribe abajo cómo quieres romperla.</div></div>
         <form class="propose" id="propose">
-          <span class="label">Power-ups sugeridos</span>
+          <span class="label">Cartas de power-up</span>
           <div class="ideas" id="ideas"></div>
           <div id="ideaBox"></div>
           <textarea class="input" id="prompt" maxlength="200" placeholder="O escribe la tuya: todos gigantes, escudos gratis y llueven patos"></textarea>
@@ -406,7 +407,7 @@ async function enterRoom(room: api.RoomInfo, map: string) {
       </div>
     </aside>
   `;
-  $('#overlay').innerHTML = `<div class="on-canvas" id="onCanvas"><div id="announce"></div><div id="tips"></div><div id="podium"></div><div id="featured"></div></div>${TOUCH ? touchControlsHtml() : ''}`;
+  $('#overlay').innerHTML = `<div class="on-canvas" id="onCanvas"><div id="missionBubble"></div><div id="announce"></div><div id="tips"></div><div id="podium"></div><div id="featured"></div></div>${TOUCH ? touchControlsHtml() : ''}`;
   layoutCanvas();
   requestAnimationFrame(layoutCanvas);
 
@@ -553,19 +554,38 @@ async function enterRoom(room: api.RoomInfo, map: string) {
     });
   }
 
+  // Missions live in a small speech bubble on the arena: readable, compact,
+  // and it slides to the bottom whenever your character is near the top.
+  let missionKey = '';
+  let missionBig = 0;
   function paintMission() {
     const v = s.view;
-    const el = $('#missionBar');
+    const el = $('#missionBubble');
+    const bar = $('#missionBar');
+    if (bar) bar.classList.add('hidden');
     if (!el) return;
     const m = v.mission;
-    if (v.mode !== 'pve' || !m || v.phase === 'lobby') {
-      el.innerHTML = v.mode === 'pve' && v.phase === 'lobby' ? `<span class="chip ai">Misiones PvE</span> Coopera con tu equipo: ${PVE_STAGES} rondas con objetivos y un jefe final.` : '';
-      el.classList.toggle('hidden', !el.innerHTML);
+    if (v.mode !== 'pve' || !m || v.phase === 'lobby' || v.phase === 'matchEnd') {
+      el.innerHTML = '';
+      missionKey = '';
       return;
     }
-    el.classList.remove('hidden');
-    const prog = m.kind === 'survive' ? `${Math.max(0, Math.ceil(m.t))} s` : `${Math.min(m.goal, m.prog.team ?? 0)}/${m.goal}`;
-    el.innerHTML = `<span class="chip ai">Ronda ${v.stage}/${PVE_STAGES}</span><b>${esc(MISSION_TEXT[m.kind](m.goal))}</b><span class="prog">${prog}</span>${m.done ? '<span class="chip live">Cumplida</span>' : ''}`;
+    const done = Math.min(m.goal, m.prog.team ?? 0);
+    const pct = m.kind === 'survive' ? 100 - (Math.max(0, m.t) / m.goal) * 100 : (done / m.goal) * 100;
+    const prog = m.kind === 'survive' ? `${Math.max(0, Math.ceil(m.t))} s` : `${done}/${m.goal}`;
+    const key = `${v.stage}:${m.kind}:${prog}:${!!m.done}`;
+    const me2 = v.players.find((p) => p.id === me.id);
+    el.className = `mbubble${me2 && me2.y < 90 ? ' low' : ''}${m.done ? ' done' : ''}${performance.now() < missionBig ? ' big' : ''}`;
+    if (key === missionKey) return;
+    if (missionKey.split(':')[0] !== String(v.stage)) missionBig = performance.now() + 4000;
+    const changed = missionKey && missionKey.split(':')[2] !== prog && m.kind !== 'survive';
+    missionKey = key;
+    const time = v.phase === 'play' && v.phaseT > 0 && v.phaseT < 120 ? `<span class="mtime">${Math.ceil(v.phaseT)} s</span>` : '';
+    el.innerHTML = `
+      <span class="mround">R${v.stage}/${PVE_STAGES}</span>
+      <span class="mtext">${m.done ? 'Misión cumplida' : esc(MISSION_TEXT[m.kind](m.goal))}</span>
+      <span class="mprog${changed ? ' bump' : ''}">${prog}</span>${time}
+      <span class="mbar"><i style="width:${pct}%"></i></span>`;
   }
 
   // ---- patch notes feed
@@ -652,26 +672,67 @@ async function enterRoom(room: api.RoomInfo, map: string) {
     const rest = pool.filter((x) => !pu.includes(x)).slice(0, 1);
     return [...pu, ...rest];
   }
+  // Power-ups are shown as collectible cards: icon, rarity and a preview of what they do.
+  let featuredIdea = '';
+  let featuredTimer = 0;
+  function cardFor(idea: string, big = false) {
+    const meta = powerupMeta(idea);
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `pcardup ${meta.rarity}${big ? ' big' : ''}`;
+    card.innerHTML = `
+      <span class="pu-icon"></span>
+      <span class="pu-body">
+        <span class="pu-tag">${meta.label}</span>
+        <b>${esc(idea)}</b>
+        <span class="pu-fx">${meta.effects.map((e) => esc(e)).join(' · ')}</span>
+      </span>
+      ${big ? '<span class="pu-key"><kbd>P</kbd> aplicar</span><span class="pu-timer"><i></i></span>' : ''}`;
+    const ic = card.querySelector('.pu-icon')!;
+    if (meta.item) ic.append(itemCanvas(meta.item, big ? 4 : 3));
+    else ic.innerHTML = icon('spark');
+    card.onclick = () => applyCard(idea, card);
+    return card;
+  }
+  function applyCard(idea: string, card: HTMLElement) {
+    if (card.classList.contains('used')) return;
+    card.classList.add('used');
+    sfx.pickup();
+    // celebratory card flip over the arena
+    const fx = document.createElement('div');
+    fx.className = `pu-burst ${powerupMeta(idea).rarity}`;
+    fx.textContent = idea;
+    $('#onCanvas').append(fx);
+    setTimeout(() => fx.remove(), 1400);
+    if (featuredIdea === idea) clearFeatured();
+    void submit(idea);
+  }
+  function clearFeatured() {
+    featuredIdea = '';
+    clearTimeout(featuredTimer);
+    const f = document.querySelector('#featured');
+    if (f) f.innerHTML = '';
+  }
   function paintIdeas(list: string[]) {
     const el = $('#ideas');
     if (!el) return;
     el.innerHTML = '';
-    for (const idea of list) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'idea-chip';
-      b.innerHTML = `${icon('spark')}<span>${esc(idea)}</span>`;
-      b.onclick = () => { sfx.click(); void submit(idea); };
-      el.append(b);
-    }
-    // featured card over the arena while playing
+    for (const idea of list) el.append(cardFor(idea));
     const v = s.view;
-    if (list[0] && v.phase !== 'lobby') {
+    if (list[0] && v.phase !== 'lobby' && v.phase !== 'matchEnd') {
       const f = $('#featured');
-      f.innerHTML = `<div class="featured px"><span class="label">Power-up sugerido</span><b>${esc(list[0])}</b><button class="btn primary small" type="button">Aplicar</button></div>`;
-      ($('button', f) as HTMLButtonElement).onclick = () => void submit(list[0]);
-      setTimeout(() => (f.innerHTML = ''), 9000);
+      f.innerHTML = '';
+      f.append(cardFor(list[0], true));
+      featuredIdea = list[0];
+      clearTimeout(featuredTimer);
+      featuredTimer = window.setTimeout(clearFeatured, 10000);
     }
+  }
+  window.addEventListener('keydown', applyFeaturedKey);
+  function applyFeaturedKey(e: KeyboardEvent) {
+    if (e.code !== 'KeyP' || !featuredIdea || (e.target as HTMLElement)?.tagName === 'TEXTAREA' || (e.target as HTMLElement)?.tagName === 'INPUT') return;
+    const card = document.querySelector<HTMLElement>('#featured .pcardup');
+    if (card) applyCard(featuredIdea, card);
   }
 
   // ---- misc buttons
@@ -697,6 +758,7 @@ async function enterRoom(room: api.RoomInfo, map: string) {
     s.stop();
     session = null;
     clearInterval(hudTimer);
+    window.removeEventListener('keydown', applyFeaturedKey);
     $('#overlay').innerHTML = '';
     void api.leaveRoom(room);
     history.replaceState(null, '', location.pathname);
@@ -727,6 +789,8 @@ async function enterRoom(room: api.RoomInfo, map: string) {
     }
     if (v.phase === 'play' && lastCountdown !== 0) {
       lastCountdown = 0;
+      // fresh power-up cards at the start of every round
+      if (s.isHost) { ideasTimer = 0; setTimeout(() => s.shareIdeas(pickIdeas()), 1200); }
       announce(v.mode === 'pve' ? '¡A LA MISIÓN!' : '¡PELEA!', mapById(v.map).name);
       sfx.go();
     }
@@ -811,7 +875,60 @@ function tip(title: string, body: string, color: string) {
   el.innerHTML = `<b>${esc(title)}</b><span>${esc(body)}</span>`;
   box.prepend(el);
   while (box.children.length > 2) box.lastElementChild!.remove();
-  setTimeout(() => el.remove(), 5200);
+  setTimeout(() => el.classList.add('out'), 4200);
+  setTimeout(() => el.remove(), 4600);
+}
+
+const ITEM_WORDS: [string[], ItemKind][] = [
+  [['escudo'], 'shield'], [['pocion', 'vida'], 'potion'], [['bateria', 'energia'], 'battery'],
+  [['abanico', 'triple'], 'triple'], [['rafaga'], 'rapid'], [['canon', 'explosiv'], 'heavy'],
+  [['botas', 'velocidad'], 'boots'], [['furia'], 'power'], [['botin', 'cofre'], 'key'],
+];
+/** Icon, rarity and a short effect preview for a power-up idea (uses the same local interpreter as the fallback). */
+function powerupMeta(idea: string) {
+  const t = idea.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const item = ITEM_WORDS.find(([w]) => w.some((x) => t.includes(x)))?.[1] ?? null;
+  const spec = interpretLocally(idea);
+  const effects = spec.patchNotes.map((n) => n.replace(/\.$/, '').split(/[.:]/)[0]).slice(0, 2);
+  const n = spec.patchNotes.length;
+  const rarity = n >= 3 ? 'epic' : n === 2 ? 'rare' : 'common';
+  return { item, effects, rarity, label: rarity === 'epic' ? 'Épica' : rarity === 'rare' ? 'Rara' : 'Común' };
+}
+
+const SUPABASE_USES: [string, string][] = [
+  ['Auth anónima', 'Cada jugador recibe un usuario real al instante, sin registrarse.'],
+  ['Realtime Broadcast', 'Posiciones, disparos y el estado del mundo viajan unas 20 veces por segundo.'],
+  ['Realtime Presence', 'Sabe quién está conectado y elige al anfitrión; si se va, otro toma su lugar.'],
+  ['Realtime Authorization', 'Canales privados por sala: solo los miembros pueden escuchar o enviar.'],
+  ['Postgres Changes', 'Las mods nuevas y la lista de salas abiertas llegan en vivo desde la base de datos.'],
+  ['Postgres + RLS', 'Salas, jugadores, mods, resultados y perfiles protegidos por políticas por fila.'],
+  ['Funciones SQL (RPC)', 'Crear y unirse a salas con bloqueo de fila: nunca más de 4 jugadores.'],
+  ['Triggers', 'Contador de jugadores, límite de mods por segundo y estadísticas del ranking.'],
+  ['Edge Functions', 'La IA interpreta las propuestas y genera las patch notes en el servidor.'],
+  ['Storage', 'Guarda una captura del momento final de cada partida.'],
+  ['pg_cron', 'Limpia las salas abandonadas cada 15 minutos.'],
+  ['Views', 'El ranking se calcula con una vista sobre los perfiles.'],
+];
+
+function showSupabaseInfo() {
+  sfx.click();
+  const wrap = document.createElement('div');
+  wrap.className = 'modal-wrap';
+  wrap.innerHTML = `
+    <div class="modal px" role="dialog" aria-modal="true" aria-labelledby="sbTitle">
+      <header><h2 id="sbTitle">Hecho con Supabase</h2><button class="btn ghost small" type="button" data-close>Cerrar</button></header>
+      <p class="sub">Arcadia usa ${SUPABASE_USES.length} funciones de Supabase para que las partidas en línea no se caigan.</p>
+      <div class="sb-live" id="sbLive"><span class="chip">Cargando datos en vivo...</span></div>
+      <ol class="sb-list">${SUPABASE_USES.map(([t, d], i) => `<li style="animation-delay:${i * 40}ms"><b>${esc(t)}</b><span>${esc(d)}</span></li>`).join('')}</ol>
+    </div>`;
+  const close = () => wrap.remove();
+  wrap.addEventListener('click', (e) => { if (e.target === wrap || (e.target as HTMLElement).closest('[data-close]')) close(); });
+  window.addEventListener('keydown', function esc2(e) { if (e.key === 'Escape') { close(); window.removeEventListener('keydown', esc2); } });
+  document.body.append(wrap);
+  void api.liveCounts().then((c) => {
+    const el = document.querySelector('#sbLive');
+    if (el) el.innerHTML = `<span class="chip live">${c.open} salas abiertas ahora</span><span class="chip ai">${c.matches} partidas jugadas</span><span class="chip fb">${c.players} jugadores registrados</span>`;
+  });
 }
 
 function announce(big: string, small = '', tone: '' | 'cyan' | 'gold' = '') {
