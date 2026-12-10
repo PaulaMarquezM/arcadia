@@ -417,6 +417,10 @@ async function enterRoom(room: api.RoomInfo, map: string) {
   let lastMatchWinner: string | null = null;
   let modCounter = 0;
   let ideasTimer = 0;
+  let featuredIdea = '';
+  let featuredTimer = 0;
+  let lastFeatured = -1e9; // the floating card shows at most every 75 s
+  let lastModAt = -1e9;
 
   const s = new Session(room, peerMe, canvas, {
     onPeers: () => paintPlayers(),
@@ -432,6 +436,7 @@ async function enterRoom(room: api.RoomInfo, map: string) {
     },
     onMod: (m, fresh) => {
       modCounter++;
+      if (fresh) lastModAt = performance.now();
       addPatch(m, fresh, modCounter);
       if (fresh) announce(m.spec.announcer || m.spec.title, m.spec.title !== m.spec.announcer ? m.spec.title : `por ${m.author}`, 'cyan');
     },
@@ -673,8 +678,6 @@ async function enterRoom(room: api.RoomInfo, map: string) {
     return [...pu, ...rest];
   }
   // Power-ups are shown as collectible cards: icon, rarity and a preview of what they do.
-  let featuredIdea = '';
-  let featuredTimer = 0;
   function cardFor(idea: string, big = false) {
     const meta = powerupMeta(idea);
     const card = document.createElement('button');
@@ -687,7 +690,7 @@ async function enterRoom(room: api.RoomInfo, map: string) {
         <b>${esc(idea)}</b>
         <span class="pu-fx">${meta.effects.map((e) => esc(e)).join(' · ')}</span>
       </span>
-      ${big ? '<span class="pu-key"><kbd>P</kbd> aplicar</span><span class="pu-timer"><i></i></span>' : ''}`;
+      ${big ? '<span class="pu-key"><kbd>P</kbd></span><span class="pu-timer"><i></i></span>' : ''}`;
     const ic = card.querySelector('.pu-icon')!;
     if (meta.item) ic.append(itemCanvas(meta.item, big ? 4 : 3));
     else ic.innerHTML = icon('spark');
@@ -719,13 +722,16 @@ async function enterRoom(room: api.RoomInfo, map: string) {
     el.innerHTML = '';
     for (const idea of list) el.append(cardFor(idea));
     const v = s.view;
-    if (list[0] && v.phase !== 'lobby' && v.phase !== 'matchEnd') {
+    const now = performance.now();
+    const calm = now - lastFeatured > 75_000 && now - lastModAt > 30_000;
+    if (list[0] && calm && v.phase === 'play') {
+      lastFeatured = now;
       const f = $('#featured');
       f.innerHTML = '';
       f.append(cardFor(list[0], true));
       featuredIdea = list[0];
       clearTimeout(featuredTimer);
-      featuredTimer = window.setTimeout(clearFeatured, 10000);
+      featuredTimer = window.setTimeout(clearFeatured, 8000);
     }
   }
   window.addEventListener('keydown', applyFeaturedKey);
@@ -802,7 +808,7 @@ async function enterRoom(room: api.RoomInfo, map: string) {
     // host rotates power-up suggestions for everyone during play
     if (s.isHost && v.phase === 'play') {
       ideasTimer += 0.15;
-      if (ideasTimer > 22) {
+      if (ideasTimer > 45) {
         ideasTimer = 0;
         s.shareIdeas(pickIdeas());
       }

@@ -786,3 +786,18 @@ body:has(#menu .wall) .demo-ticker { display: none; }
 .pcardup.big .pu-icon { width: 46px; height: 46px; }
 .pcardup.big .pu-icon canvas { width: 40px; height: 40px; }
 .pcardup.big .pu-fx { -webkit-line-clamp: 1; }
+
+/* featured power-up: compact one-line toast in the arena corner */
+.on-canvas #featured { right: 8px; bottom: 8px; width: auto; }
+.pcardup.big {
+  width: 250px; max-width: 46vw; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 8px; padding: 6px 8px 8px;
+  background: rgba(20, 12, 38, 0.92); animation: cardin 360ms steps(5);
+}
+.pcardup.big .pu-icon { width: 30px; height: 30px; }
+.pcardup.big .pu-icon canvas { width: 26px; height: 26px; }
+.pcardup.big .pu-tag { font-size: 11px; }
+.pcardup.big b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcardup.big .pu-fx { display: none; }
+.pcardup.big .pu-key { grid-column: auto; align-self: center; }
+.pcardup.big .pu-key kbd { font-size: 15px; padding: 1px 6px; }
+.pu-timer i { animation-duration: 8s; }
